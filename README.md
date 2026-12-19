@@ -160,3 +160,22 @@ its `move` precondition does **not** enforce connectivity and its sample
 is labeled using an independent graph with closed edges, mugs use an example
 `target`, and no goals are emitted. A real integration must validate live
 target types, connectivity, and perception feedback separately.
+
+### Read-only route and goal preview
+
+```bash
+python3 robot_llm_orchestrator/cmcr_shadow/goal_preview.py sim/task_episodes.jsonl
+# Separately under ROS Jazzy:
+ROS_DOMAIN_ID=77 ros2 run robot_llm_orchestrator goal_preview_node
+```
+
+This gate uses a trusted, externally supplied undirected navigation graph
+(simulated in the smoke), a map ID/revision, and current closures. Candidate
+intents carry the matching map ID/revision. It previews a typed location
+goal on `/cmcr_shadow/goal_preview`, proposes a detour if one is available,
+and withholds a goal if all approaches are blocked or the snapshot is stale.
+A last sighting only proposes a trip to inspect the area; it does not publish
+`found`. Snapshot inputs are `/cmcr_shadow/nav_snapshot` and
+`/cmcr_shadow/intent` JSON strings; the node is not part of the normal launch.
+No raw PDDL input is executed, no goals are sent to PlanSys2, and no live
+BeerBot snapshot adapter is supplied. Approve a real rollout separately.
