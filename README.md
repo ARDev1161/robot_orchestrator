@@ -129,3 +129,18 @@ bash sim/run_depth_smoke.sh
 
 The smoke asserts depth, feature width, reservoir activity throughout its
 layers, and absence of drive/goal topics on its isolated DDS domain.
+
+### Multimodal binding and veto (synthetic)
+
+```bash
+python3 robot_llm_orchestrator/cmcr_shadow/cross_modal_replay.py
+```
+
+Audio request, visual indicator and planning context arrive at different
+times. The output is a proposed intention: none, switch off, or seek a safe
+path. Each modality is removed in a separate held-out test. The independent
+veto blocks approach when heat is detected or unknown without clearing the
+intention. Compare with a model given raw history and with an explicit
+buffer/rule; a nonlinear readout of distributed port states is not proof
+that the reservoir itself fused the inputs. All events are synthetic;
+there are no tools, motor commands or PDDL goals emitted by this program.
