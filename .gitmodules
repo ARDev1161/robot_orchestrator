@@ -30,3 +30,6 @@
 [submodule "ros2_whisper"]
 	path = ros2_whisper
 	url = git@github.com:ARDev1161/ros2_whisper.git
+[submodule "cmcr"]
+	path = cmcr
+	url = https://github.com/ARDev1161/cmcr.git

@@ -59,3 +59,58 @@ Key topics:
 ## Node Interaction Graph
 
 ![flow](docs/flow.png)
+
+## CMCR observer (experimental, disabled in the normal launch)
+
+This branch pins the upstream `cmcr` Python project. The usual planner/LLM launch
+is unchanged. CMCR consumes replay features or observes ROS topics and **cannot
+send goals, velocity, or actuator commands**. It is an untrained multilayer
+transport smoke based on the upstream continuous reservoir; it is not yet a
+spiking robot controller or the final thick-shell geometry.
+
+```bash
+git submodule update --init cmcr
+python3 -m venv --system-site-packages .cmcr-venv
+source .cmcr-venv/bin/activate
+pip install -e ./cmcr
+export OMP_NUM_THREADS=1
+python3 robot_llm_orchestrator/cmcr_shadow/cmcr_bridge.py \
+  --replay robot_llm_orchestrator/cmcr_shadow/demo.jsonl
+PYTHONPATH=robot_llm_orchestrator/cmcr_shadow python3 -m unittest discover -s tests -v
+```
+
+In a ROS 2 Jazzy workspace, build the existing launch package, source the install,
+and run the optional observer separately. The ROS Python process must be able to
+import the installed `cmcr` module and its dependencies; use the same Python
+ABI as the ROS installation. Use a separate DDS domain for simulator work.
+
+```bash
+colcon build --packages-select robot_llm_orchestrator
+source install/setup.bash
+ROS_DOMAIN_ID=77 ros2 run robot_llm_orchestrator cmcr_shadow_node
+```
+
+- Observes `/pddl/problem`, published by the existing planner, as bounded
+  structural features only. No semantic parse, object store, or goal output.
+- Accepts `std_msgs/String` JSON on `/cmcr_shadow/features`: `audio` (64
+  numbers) and/or `vision` (128), each in [-1,1]. The observer takes the latest
+  pending frame per modality once per tick; silence does not repeat stale data.
+- Publishes only numeric activity summaries at `/cmcr_shadow/state`. The fourth
+  tetrahedral patch has no encoder or readout.
+
+### Offline readout training smoke
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python3 \
+  robot_llm_orchestrator/cmcr_shadow/reflex_replay.py
+```
+
+Train a three-class linear readout on latent states from 24 synthetic approach
+scenes and evaluate without retraining on 12 held-out scenes. Synthetic ground
+truth stopping distance labels `clear/slow/stop`; camera measurements add noise
+and drop out for 100–240 ms. The proposed action is never executed. Report
+overall and dropout accuracy and, separately, missed critical stop frames.
+Compare both with an immediate camera rule and a 150 ms last-observation hold.
+In the first x86 replay the learned readout classified 93.1% of frames vs 96.9%
+for depth+hold and missed 12 stop frames vs 4. **Do not use it for motion.**
+This replay is not a BeerBot/Gazebo run, and has no trained audio or PDDL head.

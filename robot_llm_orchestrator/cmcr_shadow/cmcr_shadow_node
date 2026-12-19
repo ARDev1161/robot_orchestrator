@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Opt-in ROS observer. Output is telemetry only."""
+import json
+import sys
+from cmcr_bridge import MAX_FRAME, Shadow, pddl_summary, validate
+
+def main():
+    try:
+        import rclpy
+        from rclpy.node import Node
+        from std_msgs.msg import String
+    except ImportError as e:
+        sys.exit(f'ROS 2 dependencies unavailable: {e}')
+    class Observer(Node):
+        def __init__(self):
+            super().__init__('cmcr_shadow')
+            self.model=Shadow(self.declare_parameter('freq',8).value,
+                              self.declare_parameter('layers',4).value)
+            self.pending={}
+            self.pub=self.create_publisher(String,'/cmcr_shadow/state',10)
+            self.create_subscription(String,'/pddl/problem',self.problem,10)
+            self.create_subscription(String,'/cmcr_shadow/features',self.features,10)
+            self.create_timer(.01,self.step)
+        def problem(self,msg):
+            try:
+                self.pending['pddl']=pddl_summary(msg.data)
+            except ValueError as e:
+                self.get_logger().warn(str(e),throttle_duration_sec=2.)
+        def features(self,msg):
+            try:
+                if len(msg.data)>MAX_FRAME:
+                    raise ValueError('frame too large')
+                f=validate(json.loads(msg.data))
+                if 'pddl' in f:
+                    raise ValueError('ROS PDDL features must come from /pddl/problem')
+                self.pending.update(f)
+            except (ValueError,RecursionError) as e:
+                self.get_logger().warn(str(e),throttle_duration_sec=2.)
+        def step(self):
+            f,self.pending=self.pending,{}
+            out=self.model.frame(f)
+            if out['tick'] % 10 == 0:
+                self.pub.publish(String(data=json.dumps(out,allow_nan=False)))
+    rclpy.init()
+    try:
+        n=Observer()
+        try:rclpy.spin(n)
+        finally:n.destroy_node()
+    finally:rclpy.try_shutdown()
+
+if __name__=='__main__':
+    main()
