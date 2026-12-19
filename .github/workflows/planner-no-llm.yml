@@ -23,7 +23,7 @@ jobs:
           apt-get install -y --no-install-recommends git cmake g++ nlohmann-json3-dev ros-jazzy-plansys2-bringup
       - name: Build exact pinned planner sources (no LLM)
         run: |
-          PIN=$(git ls-tree HEAD robot_planner | awk '{print $3}')
+          PIN=$(git -c safe.directory="$GITHUB_WORKSPACE" ls-tree HEAD robot_planner | awk '{print $3}')
           test "$PIN" = 23ed4626f008ad5998c3809ffd616d12d6223036
           git init /tmp/ci-planner
           git -C /tmp/ci-planner fetch --depth=1 https://github.com/ARDev1161/robot_planner.git "$PIN"
