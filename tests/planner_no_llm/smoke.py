@@ -2,6 +2,7 @@
 import contextlib
 import os
 import pathlib
+import re
 import signal
 import subprocess
 import sys
@@ -19,6 +20,22 @@ FIXTURE = """(define (problem ci_two_rooms)
   (:goal (and (at bot hall)))
 )"""
 GOAL = "(and (at bot kitchen))"
+BAD = "(and (at bot no_such_room))"
+
+
+def goal_clause(problem):
+    marker = re.search(r"\(\s*:goal\b", problem, flags=re.IGNORECASE)
+    if not marker:
+        return []
+    depth = 1
+    for i in range(marker.end(), len(problem)):
+        depth += (problem[i] == "(") - (problem[i] == ")")
+        if depth == 0:
+            return re.findall(r"[()]|[^()\s]+", problem[marker.end():i].lower())
+    raise AssertionError("unbalanced PDDL goal")
+
+
+EXPECTED = re.findall(r"[()]|[^()\s]+", GOAL)
 
 
 def until(node, condition, timeout=20):
@@ -68,7 +85,7 @@ def scenario(build, domain, folder):
 
         start("plansys2", "ros2", "launch", "plansys2_bringup",
               "plansys2_bringup_launch_monolithic.py",
-              f"model_file:={domain}", f"problem_file:={problem}")
+              f"model_file:={domain}", f"problem_file:={problem}", "respawn:=false", "state_file:=")
         state = node.create_client(GetProblem, "/problem_expert/get_problem")
         initial = call(node, state, GetProblem.Request())
         assert initial.success and "(at bot hall)" in initial.problem, initial
@@ -86,7 +103,7 @@ def scenario(build, domain, folder):
         until(node, lambda: len(statuses) >= 3)
         assert statuses[1:] == [f"submitted: {GOAL}", f"accepted: {GOAL}"], statuses
         current = call(node, state, GetProblem.Request())
-        assert current.success and "(at bot kitchen)" in current.problem, current
+        assert current.success and goal_clause(current.problem) == EXPECTED, current
         print("PASS: gateway submitted/accepted; Problem Expert holds the requested goal", flush=True)
         planner = node.create_client(GetPlan, "/planner/get_plan")
         result = call(node, planner, GetPlan.Request(domain=domain.read_text(), problem=current.problem))
@@ -94,6 +111,22 @@ def scenario(build, domain, folder):
         actions = [step.action.strip().lower() for step in result.plan.items]
         assert "(move bot hall kitchen)" in actions, actions
         print(f"PASS: PlanSys2 produced {actions}; not executed ({time.monotonic()-started:.1f}s)", flush=True)
+
+        goals.publish(String(data=BAD))
+        until(node, lambda: len(statuses) >= 5)
+        assert statuses[3:] == [f"submitted: {BAD}", "rejected: setGoal failed"], statuses
+        after = call(node, state, GetProblem.Request())
+        assert after.success, after.error_info
+        actual = goal_clause(after.problem)
+        if "--expect-lost" in sys.argv[3:]:
+            assert actual in ([], ["(", ")"], ["(", "and", ")"]), actual
+            print("CONTROL: rejected undeclared room and erased the prior goal", flush=True)
+            return
+        assert actual == EXPECTED, actual
+        retry = call(node, planner, GetPlan.Request(domain=domain.read_text(), problem=after.problem))
+        assert retry.success, retry.error_info
+        assert [x.action.strip().lower() for x in retry.plan.items] == actions
+        print("PASS: rejected undeclared room, preserved goal and reproduced plan", flush=True)
     finally:
         node.destroy_node()
         for process, _ in reversed(processes):

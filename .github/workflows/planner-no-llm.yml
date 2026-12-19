@@ -21,7 +21,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends git cmake g++ nlohmann-json3-dev ros-jazzy-plansys2-bringup
-      - name: Build exact pinned planner sources (no LLM)
+      - name: Build pinned planner with CI-only Jazzy constructor adaptation
         run: |
           PIN=$(git -c safe.directory="$GITHUB_WORKSPACE" ls-tree HEAD robot_planner | awk '{print $3}')
           test "$PIN" = 23ed4626f008ad5998c3809ffd616d12d6223036
@@ -30,10 +30,18 @@ jobs:
           git -C /tmp/ci-planner checkout --detach FETCH_HEAD
           test "$(git -C /tmp/ci-planner rev-parse HEAD)" = "$PIN"
           source /opt/ros/jazzy/setup.bash
+          python3 tests/planner_no_llm/adapt_gateway.py /tmp/ci-planner/src/goal_gateway.cpp compat
           cmake -S tests/planner_no_llm -B /tmp/ci-build -DPLANNER_SRC=/tmp/ci-planner
           cmake --build /tmp/ci-build -j2
-      - name: Run ROS scenario with real PlanSys2 solver (no motion)
+      - name: Verify legacy behavior with real PlanSys2 (no motion)
         run: |
           source /opt/ros/jazzy/setup.bash
           export ROS_DOMAIN_ID=83 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+          timeout 120s python3 -u tests/planner_no_llm/smoke.py /tmp/ci-build /tmp/ci-planner/pddl/domain.pddl --expect-lost
+      - name: Verify rejection preserves accepted goal with candidate change
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          python3 tests/planner_no_llm/adapt_gateway.py /tmp/ci-planner/src/goal_gateway.cpp preserve
+          cmake --build /tmp/ci-build -j2
+          export ROS_DOMAIN_ID=84 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
           timeout 120s python3 -u tests/planner_no_llm/smoke.py /tmp/ci-build /tmp/ci-planner/pddl/domain.pddl
