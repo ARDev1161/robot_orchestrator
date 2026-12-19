@@ -1,0 +1,39 @@
+name: PlanSys2 without LLM
+on:
+  push:
+    branches: [test/planner-no-llm]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    container: ros:jazzy-ros-base
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install ROS dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git cmake g++ nlohmann-json3-dev ros-jazzy-plansys2-bringup
+      - name: Build exact pinned planner sources (no LLM)
+        run: |
+          PIN=$(git ls-tree HEAD robot_planner | awk '{print $3}')
+          test "$PIN" = 23ed4626f008ad5998c3809ffd616d12d6223036
+          git init /tmp/ci-planner
+          git -C /tmp/ci-planner fetch --depth=1 https://github.com/ARDev1161/robot_planner.git "$PIN"
+          git -C /tmp/ci-planner checkout --detach FETCH_HEAD
+          test "$(git -C /tmp/ci-planner rev-parse HEAD)" = "$PIN"
+          source /opt/ros/jazzy/setup.bash
+          cmake -S tests/planner_no_llm -B /tmp/ci-build -DPLANNER_SRC=/tmp/ci-planner
+          cmake --build /tmp/ci-build -j2
+      - name: Run ROS scenario with real PlanSys2 solver (no motion)
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          export ROS_DOMAIN_ID=83 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+          timeout 120s python3 -u tests/planner_no_llm/smoke.py /tmp/ci-build /tmp/ci-planner/pddl/domain.pddl
