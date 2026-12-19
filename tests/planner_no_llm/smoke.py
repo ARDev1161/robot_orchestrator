@@ -85,7 +85,7 @@ def scenario(build, domain, folder):
 
         start("plansys2", "ros2", "launch", "plansys2_bringup",
               "plansys2_bringup_launch_monolithic.py",
-              f"model_file:={domain}", f"problem_file:={problem}", "respawn:=false", "state_file:=")
+              f"model_file:={domain}", f"problem_file:={problem}", "respawn:=false")
         state = node.create_client(GetProblem, "/problem_expert/get_problem")
         initial = call(node, state, GetProblem.Request())
         assert initial.success and "(at bot hall)" in initial.problem, initial
