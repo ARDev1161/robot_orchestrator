@@ -35,7 +35,13 @@ def goal_clause(problem):
     raise AssertionError("unbalanced PDDL goal")
 
 
-EXPECTED = re.findall(r"[()]|[^()\s]+", GOAL)
+def pddl_tokens(text):
+    return re.findall(r"[()]|[^()\s]+", text.lower())
+
+
+EXPECTED = pddl_tokens(GOAL)
+INITIAL = pddl_tokens("(and (at bot hall))")
+MOVE = pddl_tokens("(move bot hall kitchen)")
 
 
 def until(node, condition, timeout=20):
@@ -88,7 +94,7 @@ def scenario(build, domain, folder):
               f"model_file:={domain}", f"problem_file:={problem}", "respawn:=false")
         state = node.create_client(GetProblem, "/problem_expert/get_problem")
         initial = call(node, state, GetProblem.Request())
-        assert initial.success and "(at bot hall)" in initial.problem, initial
+        assert initial.success and goal_clause(initial.problem) == INITIAL, initial
 
         start("gateway", str(build / "goal_gateway"))
         goals = node.create_publisher(String, "/robot_planner/goal", 10)
@@ -108,8 +114,8 @@ def scenario(build, domain, folder):
         planner = node.create_client(GetPlan, "/planner/get_plan")
         result = call(node, planner, GetPlan.Request(domain=domain.read_text(), problem=current.problem))
         assert result.success, result.error_info
-        actions = [step.action.strip().lower() for step in result.plan.items]
-        assert "(move bot hall kitchen)" in actions, actions
+        actions = [pddl_tokens(step.action) for step in result.plan.items]
+        assert MOVE in actions, actions
         print(f"PASS: PlanSys2 produced {actions}; not executed ({time.monotonic()-started:.1f}s)", flush=True)
 
         goals.publish(String(data=BAD))
@@ -125,7 +131,7 @@ def scenario(build, domain, folder):
         assert actual == EXPECTED, actual
         retry = call(node, planner, GetPlan.Request(domain=domain.read_text(), problem=after.problem))
         assert retry.success, retry.error_info
-        assert [x.action.strip().lower() for x in retry.plan.items] == actions
+        assert [pddl_tokens(x.action) for x in retry.plan.items] == actions
         print("PASS: rejected undeclared room, preserved goal and reproduced plan", flush=True)
     finally:
         node.destroy_node()
