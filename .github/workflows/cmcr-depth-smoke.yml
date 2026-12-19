@@ -33,6 +33,7 @@ jobs:
           source /tmp/cmcr-venv/bin/activate
           export PYTHONPATH="$PWD/cmcr/src:$PWD/robot_llm_orchestrator/cmcr_shadow:${PYTHONPATH:-}" OMP_NUM_THREADS=1
           python3 -m unittest discover -s tests -v
+          python3 robot_llm_orchestrator/cmcr_shadow/cross_modal_replay.py
           bash sim/run_depth_smoke.sh
       - name: Print smoke logs
         if: always()

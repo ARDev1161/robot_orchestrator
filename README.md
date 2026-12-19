@@ -144,3 +144,19 @@ intention. Compare with a model given raw history and with an explicit
 buffer/rule; a nonlinear readout of distributed port states is not proof
 that the reservoir itself fused the inputs. All events are synthetic;
 there are no tools, motor commands or PDDL goals emitted by this program.
+
+### Starter episodes for spoken goals
+
+`sim/task_episodes.jsonl`: 36 synthetic episodes for going to a zone, finding
+a mug. Closed passages are a scene condition, never an extra user
+instruction: the same navigation request can require a detour or a blocked reply.
+The test map and its phrasings are held out. The expected decision and route
+are symbolic labels, not execution results. Rebuild using
+`python3 sim/task_episodes.py > sim/task_episodes.jsonl`.
+
+The pinned robot_planner domain accepts `at` and `found` goal shapes, but
+its `move` precondition does **not** enforce connectivity and its sample
+`search` effect must not be treated as camera confirmation. Here reachability
+is labeled using an independent graph with closed edges, mugs use an example
+`target`, and no goals are emitted. A real integration must validate live
+target types, connectivity, and perception feedback separately.
