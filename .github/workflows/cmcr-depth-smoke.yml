@@ -1,0 +1,38 @@
+name: CMCR Gazebo depth smoke
+on:
+  push:
+    branches: [feat/cmcr-shadow]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gazebo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    container:
+      image: osrf/ros:jazzy-desktop
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Set up simulation dependencies
+        run: |
+          apt-get update -q
+          apt-get install -y -q ros-jazzy-ros-gz ros-jazzy-ros-gz-bridge xvfb xauth libgl1-mesa-dri python3-venv git
+          git submodule update --init cmcr
+          python3 -m venv --system-site-packages /tmp/cmcr-venv
+          /tmp/cmcr-venv/bin/pip install --index-url https://download.pytorch.org/whl/cpu 'torch==2.6.0+cpu'
+          /tmp/cmcr-venv/bin/pip install 'scipy>=1.12,<2'
+      - name: Run tests and depth smoke
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source /tmp/cmcr-venv/bin/activate
+          export PYTHONPATH="$PWD/cmcr/src:$PWD/robot_llm_orchestrator/cmcr_shadow:${PYTHONPATH:-}" OMP_NUM_THREADS=1
+          python3 -m unittest discover -s tests -v
+          bash sim/run_depth_smoke.sh
+      - name: Print smoke logs
+        if: always()
+        run: for f in sim-logs/*; do if [ -f "$f" ]; then echo "=== $f ==="; tail -60 "$f"; fi; done

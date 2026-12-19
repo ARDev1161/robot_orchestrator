@@ -114,3 +114,18 @@ Compare both with an immediate camera rule and a 150 ms last-observation hold.
 In the first x86 replay the learned readout classified 93.1% of frames vs 96.9%
 for depth+hold and missed 12 stop frames vs 4. **Do not use it for motion.**
 This replay is not a BeerBot/Gazebo run, and has no trained audio or PDDL head.
+
+### Gazebo depth transport smoke
+
+The experimental branch can also test Gazebo Harmonic → ROS 2 depth →
+128 spatial features → CMCR state. The included world is a stationary camera
+looking at a box 2 m away, **not the BeerBot model**, not a driving demo,
+and never publishes to a motor or planning topic. Run from a ROS Jazzy
+environment with ros_gz installed, after the Python setup above:
+
+```bash
+bash sim/run_depth_smoke.sh
+```
+
+The smoke asserts depth, feature width, reservoir activity throughout its
+layers, and absence of drive/goal topics on its isolated DDS domain.
